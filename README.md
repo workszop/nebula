@@ -20,6 +20,7 @@ times closer.
 
 ## Credits
 
-- Photograph: NASA, STScI, Caltech/IPAC (Orion Nebula, M42).
+- Photograph: NASA, STScI, Caltech/IPAC (Orion Nebula, M42), from
+  https://science.nasa.gov/mission/roman-space-telescope/first-images/
 - Everything past the photograph's own resolution is generated imagery. The
   prompts are in `img/prompts.md`.

@@ -63,7 +63,14 @@
   .card-head { padding: 12px 22px; background: var(--paper-2); border-bottom: 1px solid var(--line);
     display: flex; align-items: center; justify-content: space-between; gap: 16px; }
   .card-head p { margin: 0; }
-  .credit { font-family: var(--font-sans); font-size: 14px; line-height: 1.4; color: var(--ink-3); text-align: right; }
+  .credit { font-family: var(--font-sans); font-size: 14px; line-height: 1.4; color: var(--ink-3);
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 12px; text-align: right; }
+  .credit a { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); border-radius: var(--r-sm);
+    text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+  .credit a:hover { color: var(--ink); text-decoration-color: var(--ink); }
+  .credit a .ic { width: 14px; height: 14px; }
+  .credit-deep { padding-left: 12px; border-left: 1px solid var(--line-2); }
+  .credit-deep[hidden] { display: none; }
   .card-foot { padding: 12px 22px; border-top: 1px dashed var(--line-2);
     display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   .actions { display: flex; align-items: center; gap: 10px; }
@@ -99,6 +106,21 @@
     background: var(--yellow); color: var(--yellow-ink); border: 1px solid var(--yellow); box-shadow: var(--shadow-md); }
   .pointer[hidden] { display: none; }
   .pointer .ic { width: 22px; height: 22px; transform: rotate(var(--turn, 0deg)); }
+
+  /* ---- Narrow windows: the two side buttons keep their icon, the label stays for screen readers ---- */
+  @media (max-width: 768px) {
+    .edu-header-inner { gap: 8px; }
+    .edu-logo { width: 48px; height: 48px; }
+    .edu-app-title { font-size: 28px; margin-left: 6px; padding-left: 10px; }
+    main.lab { padding-top: 12px; padding-bottom: 12px; }
+    .card-head { padding: 10px 14px; flex-wrap: wrap; gap: 4px 12px; }
+    .card-foot { padding: 10px 12px; }
+    .edu-btn { padding: 12px 16px; }
+    .btn-ghost { padding: 10px 14px; }
+    .side-btn { padding: 12px; }
+    .side-btn .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .viewer { height: calc(100vh - var(--bar-h, 65px) - 24px); max-height: calc(100vh - 24px); }
+  }
 </style>
 </head>
 <body class="edu">
@@ -108,7 +130,7 @@
   <span class="edu-wordmark">edulab</span>
   <h1 class="edu-app-title">Nebula</h1>
   <div class="edu-tools">
-    <button type="button" class="btn-ghost" id="homeBtn"><i data-lucide="rotate-ccw" class="ic" aria-hidden="true"></i>Start over</button>
+    <button type="button" class="btn-ghost side-btn" id="homeBtn"><i data-lucide="rotate-ccw" class="ic" aria-hidden="true"></i><span class="lbl">Start over</span></button>
   </div>
 </div></header>
 
@@ -116,7 +138,11 @@
   <section class="card viewer" id="viewer" data-fit>
     <div class="card-head">
       <p class="edu-overline">Orion Nebula (M42)</p>
-      <p class="credit" id="credit">Photo: NASA, STScI, Caltech/IPAC</p>
+      <p class="credit" id="credit">
+        <a href="https://science.nasa.gov/mission/roman-space-telescope/first-images/" target="_blank" rel="noopener noreferrer"
+           aria-label="Photo: NASA, STScI, Caltech/IPAC. Source page at NASA, opens in a new tab"><span>Photo: NASA, STScI, Caltech/IPAC</span><i data-lucide="external-link" class="ic" aria-hidden="true"></i></a>
+        <span class="credit-deep" id="creditDeep" hidden>Past its resolution: generated images</span>
+      </p>
     </div>
     <div class="stage" id="stage" tabindex="0" role="application"
          aria-label="Photograph you can zoom into. Scroll or pinch to zoom, drag to move.">
@@ -131,7 +157,7 @@
         <button type="button" class="edu-btn" id="zoomInBtn"><i data-lucide="zoom-in" class="ic" aria-hidden="true"></i>Zoom in</button>
         <button type="button" class="btn-ghost" id="zoomOutBtn"><i data-lucide="zoom-out" class="ic" aria-hidden="true"></i>Zoom out</button>
       </div>
-      <button type="button" class="btn-ghost" id="fullBtn"><i data-lucide="maximize" class="ic" aria-hidden="true"></i><span id="fullLabel">Full window</span></button>
+      <button type="button" class="btn-ghost side-btn" id="fullBtn"><i data-lucide="maximize" class="ic" aria-hidden="true"></i><span class="lbl" id="fullLabel">Full window</span></button>
     </div>
   </section>
 </main>
@@ -173,8 +199,6 @@ const CAPTIONS = {
   h1: ['ZORBLAX-4 - SURFACE DESCENT LOCK', 'ATMOSPHERIC PENETRATION: LOW ALTITUDE (800m) | TARGET ACQUISITION: XENON OUTPOST 4-A | BIOLOGICAL SIGNATURES: DETECTED'],
   f: ['MAXIMUM ZOOM REACHED | GROUND LEVEL ENCOUNTER', 'TARGET: EXTRATERRESTRIAL LIFEFORMS (STEREOTYPICAL GREEN) | STATUS: FRIENDLY | COGNITIVE CONTACT CONFIRMED'],
 };
-const CREDIT_PHOTO = 'Photo: NASA, STScI, Caltech/IPAC';
-const CREDIT_DEEP = 'Photo: NASA, STScI, Caltech/IPAC. Past its resolution: generated images';
 const FIRST_GENERATED = LEVELS.findIndex(lv => lv.id === 's1');
 const PLANET = Math.max(0, LEVELS.findIndex(lv => lv.id === 'planet'));
 const BEACON_FADE = [10, 28];    // px: width of the planet picture over which the beacon hands over to the planet itself
@@ -203,7 +227,7 @@ const $ = id => document.getElementById(id);
 const dom = {
   header: document.querySelector('.edu-header'), viewer: $('viewer'), stage: $('stage'), canvas: $('view'),
   beacon: $('beacon'), pointer: $('pointer'), caption: $('caption'), capTitle: $('capTitle'), capSub: $('capSub'),
-  mag: $('mag'), credit: $('credit'), homeBtn: $('homeBtn'), zoomInBtn: $('zoomInBtn'), zoomOutBtn: $('zoomOutBtn'),
+  mag: $('mag'), creditDeep: $('creditDeep'), homeBtn: $('homeBtn'), zoomInBtn: $('zoomInBtn'), zoomOutBtn: $('zoomOutBtn'),
   fullBtn: $('fullBtn'), fullLabel: $('fullLabel'),
 };
 const ctx = dom.canvas.getContext('2d', { alpha: false });
@@ -474,8 +498,9 @@ function renderHud(info) {
   ds.locked = String(state.locked);
   ds.loaded = String(LEVELS.filter(lv => lv.ready).length);
 
-  const credit = FIRST_GENERATED > 0 && state.active >= FIRST_GENERATED ? CREDIT_DEEP : CREDIT_PHOTO;
-  if (dom.credit.textContent !== credit) dom.credit.textContent = credit;
+  // the note about generated images joins the photo credit once the view is past the photograph
+  const deep = FIRST_GENERATED > 0 && state.active >= FIRST_GENERATED;
+  if (dom.creditDeep.hidden === deep) dom.creditDeep.hidden = !deep;
 
   // when the target has left the stage an arrow at the edge points back to it
   const s = screenOf(target.x, target.y);
