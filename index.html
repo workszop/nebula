@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en" data-edu-page="lab">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="A photograph of the Orion Nebula that you can zoom into, a very long way.">
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=202612110920">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=202612110920">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=202612110920">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=202612110920">
+<meta name="theme-color" content="#FFD500">
+<title>Nebula</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=IBM+Plex+Sans:wght@400;500;600;700&family=Roboto+Mono:wght@400;500&display=swap">
+
+<!-- Boot gate: the page stays hidden until the first picture is drawn and the fonts are in. -->
+<style>
+  @keyframes boot-reveal { to { visibility: visible; } }
+  html:not(.app-ready) body { visibility: hidden; animation: boot-reveal 0s 4s forwards; }
+  @media print { html:not(.app-ready) body { visibility: visible; animation: none; } }
+</style>
+<noscript><style>html:not(.app-ready) body { visibility: visible; animation: none; }</style></noscript>
+
+<link rel="stylesheet" href="colors_and_type.css">
+<style>
+  html[data-edu-page="lab"] { --body: var(--body-lg); }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin: 0; }
+  :focus-visible { outline: 3px solid transparent; outline-offset: 2px; box-shadow: var(--focus-ring); }
+  .ic { width: 18px; height: 18px; flex: none; }
+
+  /* ---- Top bar ---- */
+  .edu-header { position: static; width: 100%; background: var(--paper); border-bottom: 1px solid var(--line-2); }
+  .edu-header-inner { padding: 8px var(--gutter); display: flex; align-items: center; gap: 12px; flex-wrap: nowrap; }
+  .edu-logo { flex: none; width: 64px; height: 64px; display: block; margin-right: -6px; }
+  .edu-wordmark { flex: none; font-family: var(--font-display); font-weight: 700; font-size: 22px; letter-spacing: -.02em; color: var(--ink); }
+  .edu-app-title {
+    margin: 0 0 0 14px; padding-left: 14px; border-left: 1px solid var(--line-2);
+    font-family: var(--font-display); font-weight: 700; font-size: 38px; letter-spacing: -.02em; line-height: 1.1;
+    color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 6ch; flex: 0 1 auto;
+  }
+  .edu-tools { margin-left: auto; flex: none; display: flex; align-items: center; gap: 8px; }
+
+  /* ---- Buttons ---- */
+  .edu-btn, .btn-ghost {
+    display: inline-flex; align-items: center; gap: 8px; cursor: pointer; white-space: nowrap;
+    font-family: var(--font-display); font-weight: 600; font-size: 16px; line-height: 1.2;
+    border-radius: var(--r-pill); user-select: none; touch-action: manipulation;
+  }
+  .edu-btn { background: var(--yellow); color: var(--on-primary); border: 1px solid var(--yellow); padding: 12px 22px;
+    box-shadow: var(--shadow-primary); transition: transform .12s cubic-bezier(.32,.72,.32,1); }
+  .edu-btn:hover { background: var(--yellow-600); border-color: var(--yellow-600); }
+  .edu-btn:active { transform: scale(.96); }
+  .btn-ghost { background: transparent; color: var(--ink); border: 1px solid var(--line-strong); padding: 10px 20px; }
+  .btn-ghost:hover { background: var(--paper-2); }
+
+  /* ---- Workbench: one card, the picture fills it ---- */
+  main.lab { padding: 20px var(--gutter); }
+  .card { background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r-lg);
+    box-shadow: var(--shadow-sm); overflow: hidden; display: flex; flex-direction: column; }
+  .card-head { padding: 12px 22px; background: var(--paper-2); border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .card-head p { margin: 0; }
+  .credit { font-family: var(--font-sans); font-size: 14px; line-height: 1.4; color: var(--ink-3); text-align: right; }
+  .card-foot { padding: 12px 22px; border-top: 1px dashed var(--line-2);
+    display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .actions { display: flex; align-items: center; gap: 10px; }
+
+  .viewer { height: calc(100vh - var(--bar-h, 81px) - 40px); min-height: 380px; max-height: calc(100vh - 40px); }
+  .viewer:fullscreen { height: 100vh; max-height: none; border: none; border-radius: 0; }
+
+  .stage { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--ink);
+    touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+  .stage.dragging { cursor: grabbing; }
+  .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+  /* ---- Readouts on the picture ---- */
+  .hud { position: absolute; left: 16px; max-width: min(36rem, calc(100% - 32px)); pointer-events: none;
+    background: var(--ink); color: var(--paper); border-radius: var(--r-sm); padding: 10px 14px;
+    font-family: var(--font-mono); font-size: 14px; line-height: 1.5; letter-spacing: .03em; }
+  .hud-caption { top: 16px; display: grid; gap: 4px; }
+  .hud-caption[hidden] { display: none; }
+  .hud-caption strong { color: var(--yellow); font-weight: 500; font-size: 16px; }
+  .hud-mag { bottom: 16px; font-variant-numeric: tabular-nums; }
+
+  /* ---- Beacon: one small blinking point on the place worth zooming into ---- */
+  .beacon { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+  .beacon::before { content: ""; position: absolute; left: -2px; top: -2px; width: 4px; height: 4px; border-radius: 50%;
+    background: var(--paper); box-shadow: 0 0 5px 1px color-mix(in srgb, var(--paper) 70%, transparent);
+    animation: beacon-blink 1.4s ease-in-out infinite; }
+  @keyframes beacon-blink { 0%, 100% { opacity: 1; } 50% { opacity: .08; } }
+  @media (prefers-reduced-motion: reduce) { .beacon::before { animation: none; } }
+
+  /* ---- Arrow at the edge: the way back when the view has wandered off ---- */
+  .pointer { position: absolute; left: 0; top: 0; width: 44px; height: 44px; margin: -22px 0 0 -22px; padding: 0;
+    display: grid; place-items: center; cursor: pointer; border-radius: 50%;
+    background: var(--yellow); color: var(--yellow-ink); border: 1px solid var(--yellow); box-shadow: var(--shadow-md); }
+  .pointer[hidden] { display: none; }
+  .pointer .ic { width: 22px; height: 22px; transform: rotate(var(--turn, 0deg)); }
+</style>
+</head>
+<body class="edu">
+
+<header class="edu-header"><div class="edu-header-inner">
+  <img class="edu-logo" alt="edulab" src="edulab-mark-ink.png">
+  <span class="edu-wordmark">edulab</span>
+  <h1 class="edu-app-title">Nebula</h1>
+  <div class="edu-tools">
+    <button type="button" class="btn-ghost" id="homeBtn"><i data-lucide="rotate-ccw" class="ic" aria-hidden="true"></i>Start over</button>
+  </div>
+</div></header>
+
+<main class="lab">
+  <section class="card viewer" id="viewer" data-fit>
+    <div class="card-head">
+      <p class="edu-overline">Orion Nebula (M42)</p>
+      <p class="credit" id="credit">Photo: NASA, STScI, Caltech/IPAC</p>
+    </div>
+    <div class="stage" id="stage" tabindex="0" role="application"
+         aria-label="Photograph you can zoom into. Scroll or pinch to zoom, drag to move.">
+      <canvas id="view"></canvas>
+      <span class="beacon" id="beacon" aria-hidden="true"></span>
+      <button type="button" class="pointer" id="pointer" aria-label="Go back to the place to zoom into" hidden><i data-lucide="arrow-up" class="ic" aria-hidden="true"></i></button>
+      <div class="hud hud-caption" id="caption" aria-live="polite" hidden><strong id="capTitle"></strong><span id="capSub"></span></div>
+      <div class="hud hud-mag" id="mag">MAGNIFICATION: x1</div>
+    </div>
+    <div class="card-foot">
+      <div class="actions">
+        <button type="button" class="edu-btn" id="zoomInBtn"><i data-lucide="zoom-in" class="ic" aria-hidden="true"></i>Zoom in</button>
+        <button type="button" class="btn-ghost" id="zoomOutBtn"><i data-lucide="zoom-out" class="ic" aria-hidden="true"></i>Zoom out</button>
+      </div>
+      <button type="button" class="btn-ghost" id="fullBtn"><i data-lucide="maximize" class="ic" aria-hidden="true"></i><span id="fullLabel">Full window</span></button>
+    </div>
+  </section>
+</main>
+
+<script src="layers/manifest.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@1.57.0/dist/umd/lucide.min.js"
+  integrity="sha384-Qp5jsYqEgOGiWD8YMQ6yXIycASOePxr9mmbt+Ua0Wu1IScYxo0Pxf7o3Kx6NWJID"
+  crossorigin="anonymous" async></script>
+<script>
+'use strict';
+
+// ─── Constants ──────────────────────────────────────────────────────────────
+const LEVELS = window.NEBULA_LEVELS || [];
+const LAST = LEVELS.length - 1;
+
+const ZOOM_TAU = 0.13;        // seconds: how fast the zoom catches up with the request
+const RECENTRE_TAU = 0.7;     // seconds: how fast a locked spot drifts to the middle
+const INERTIA_TAU = 0.30;     // seconds: how long a released drag keeps gliding
+const HOME_TAU = 0.25;        // seconds: how fast the view glides back to its starting place
+const HOME_KEEP = 0.6;        // the target starts within this share of the way from the middle to the edge
+const WHEEL_GAIN = 0.0034;    // zoom (natural log) per wheel pixel
+const WHEEL_MAX = 0.7;        // cap for one wheel event
+const HOLD_RATE = 1.5;        // zoom (natural log) per second while a zoom button is held
+const STEP = Math.LN2;        // one click or key press = twice as close
+const MAX_UPSCALE = 4;        // screen px per image px before zooming in stops
+const LOAD_FADE_MS = 350;
+const MAX_DPR = 2;
+const STAGE_BLACK = '#000000';   // under the picture until it has loaded
+
+// HUD wording, taken from the source frames. Shown once a level fills most of the view;
+// the first one waits until the planet is in sight.
+const CAPTIONS = {
+  s5: ['M42-3b [ZORBLAX-4] - ORBITAL LOCK', 'TARGET PLANET | DISTANCE: 1,340 ly | COORDINATES: 05h 35m 17s'],
+  s6: ['M42-3b [ZORBLAX-4] - ORBITAL LOCK', 'TARGET PLANET | DISTANCE: 1,340 ly | COORDINATES: 05h 35m 17s'],
+  planet: ['ZORBLAX-4 [M42-3b] - PLANETARY APPROACH', 'ORBITAL DESCENT LOCK | DISTANCE TO SURFACE: 12,000 km'],
+  t1: ['ZORBLAX-4 [M42-3b] - PLANETARY APPROACH', 'TARGET: SECTOR 4-ALPHA (XENON VALLEY OUTPOST) | COORDINATES: 18°22′N, 142°05′E'],
+  t2: ['ZORBLAX-4 [M42-3b] - PLANETARY APPROACH', 'TARGET: SECTOR 4-ALPHA (XENON VALLEY OUTPOST) | COORDINATES: 18°22′N, 142°05′E'],
+  habitat: ['ZORBLAX-4 - SURFACE DESCENT LOCK', 'ATMOSPHERIC PENETRATION: LOW ALTITUDE (800m) | TARGET ACQUISITION: XENON OUTPOST 4-A | BIOLOGICAL SIGNATURES: DETECTED'],
+  h1: ['ZORBLAX-4 - SURFACE DESCENT LOCK', 'ATMOSPHERIC PENETRATION: LOW ALTITUDE (800m) | TARGET ACQUISITION: XENON OUTPOST 4-A | BIOLOGICAL SIGNATURES: DETECTED'],
+  f: ['MAXIMUM ZOOM REACHED | GROUND LEVEL ENCOUNTER', 'TARGET: EXTRATERRESTRIAL LIFEFORMS (STEREOTYPICAL GREEN) | STATUS: FRIENDLY | COGNITIVE CONTACT CONFIRMED'],
+};
+const CREDIT_PHOTO = 'Photo: NASA, STScI, Caltech/IPAC';
+const CREDIT_DEEP = 'Photo: NASA, STScI, Caltech/IPAC. Past its resolution: generated images';
+const FIRST_GENERATED = LEVELS.findIndex(lv => lv.id === 's1');
+const PLANET = Math.max(0, LEVELS.findIndex(lv => lv.id === 'planet'));
+const BEACON_FADE = [10, 28];    // px: width of the planet picture over which the beacon hands over to the planet itself
+
+// ─── State ──────────────────────────────────────────────────────────────────
+const state = {
+  w: 0, h: 0, dpr: 1,          // stage size in CSS px
+  logZ: 0, tLogZ: 0,           // current and requested zoom: ln(CSS px per world unit)
+  fitLogZ: 0,                  // zoom at which the photograph just covers the stage: as far out as it goes
+  cam: { x: 0.5, y: 0.5 },     // world point at the middle of the stage
+  // The camera is always solved from one pinned pair: world point (wx, wy) sits at screen point (sx, sy).
+  anchor: { sx: 0, sy: 0, wx: 0.5, wy: 0.5 },
+  vel: { x: 0, y: 0 },         // px/s of the pinned screen point after a drag is released
+  locked: false,               // zooming in is steered to the target; dragging or zooming out lets go
+  homing: false,               // gliding back to the starting place
+  hold: 0,                     // +1 / -1 while a zoom button is held
+  pointers: new Map(), pinch: null, dragging: false, lastMove: null,
+  active: 0,                   // deepest level that fills most of the view
+  alphas: [],                  // opacity each level was drawn with in the last frame
+  raf: 0, lastT: 0, dirty: true,
+};
+const target = { x: 0.5, y: 0.5 };   // world point the deepest level is centred on
+
+// ─── DOM refs ───────────────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+const dom = {
+  header: document.querySelector('.edu-header'), viewer: $('viewer'), stage: $('stage'), canvas: $('view'),
+  beacon: $('beacon'), pointer: $('pointer'), caption: $('caption'), capTitle: $('capTitle'), capSub: $('capSub'),
+  mag: $('mag'), credit: $('credit'), homeBtn: $('homeBtn'), zoomInBtn: $('zoomInBtn'), zoomOutBtn: $('zoomOutBtn'),
+  fullBtn: $('fullBtn'), fullLabel: $('fullLabel'),
+};
+const ctx = dom.canvas.getContext('2d', { alpha: false });
+
+// ─── Helpers ────────────────────────────────────────────────────────────────
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const ease = (dt, tau) => 1 - Math.exp(-dt / tau);
+const zoomOf = logZ => Math.exp(logZ);
+
+function icons(root = document) { if (window.lucide) window.lucide.createIcons({ root }); }
+
+// World rectangle of every level. The photograph is 1 unit wide; each child takes a fraction of its parent.
+function placeLevels() {
+  LEVELS.forEach((lv, i) => {
+    if (i === 0) { lv.world = { x: 0, y: 0, w: 1, h: lv.h / lv.w }; }
+    else {
+      const p = LEVELS[i - 1].world, [rx, ry, rw, rh] = lv.rect;
+      lv.world = { x: p.x + rx * p.w, y: p.y + ry * p.h, w: rw * p.w, h: rh * p.h };
+    }
+    lv.mips = []; lv.ready = false; lv.readyAt = 0;
+  });
+  const deep = LEVELS[LAST].world;
+  target.x = deep.x + deep.w / 2; target.y = deep.y + deep.h / 2;
+}
+
+function makeCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+
+// Soft edge: the picture's alpha falls to zero across a band along every side.
+function bakeFeather(g, w, h, feather) {
+  const band = feather * Math.min(w, h);
+  g.globalCompositeOperation = 'destination-in';
+  for (const horizontal of [true, false]) {
+    const t = band / (horizontal ? w : h);
+    const grad = horizontal ? g.createLinearGradient(0, 0, w, 0) : g.createLinearGradient(0, 0, 0, h);
+    for (let k = 0; k <= 8; k++) {
+      const u = k / 8, a = u * u * (3 - 2 * u);
+      grad.addColorStop(u * t, `rgba(28,25,23,${a})`);
+      grad.addColorStop(1 - u * t, `rgba(28,25,23,${a})`);
+    }
+    g.fillStyle = grad; g.fillRect(0, 0, w, h);
+  }
+  g.globalCompositeOperation = 'source-over';
+}
+
+// Half-size copies down to a thumbnail, so a shrunken level is never sampled from far too many pixels.
+function buildMips(lv, img) {
+  let base = img;
+  if (lv.feather > 0) {
+    base = makeCanvas(lv.w, lv.h);
+    const g = base.getContext('2d');
+    g.drawImage(img, 0, 0, lv.w, lv.h);
+    bakeFeather(g, lv.w, lv.h, lv.feather);
+  }
+  const mips = [base];
+  let w = lv.w, h = lv.h, prev = base;
+  while (Math.min(w, h) > 96) {
+    w = Math.ceil(w / 2); h = Math.ceil(h / 2);
+    const c = makeCanvas(w, h);
+    const g = c.getContext('2d');
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(prev, 0, 0, w, h);
+    mips.push(c); prev = c;
+  }
+  lv.mips = mips;
+}
+
+function loadLevel(i) {
+  const lv = LEVELS[i];
+  return new Promise(resolve => {
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      const done = () => { buildMips(lv, img); lv.ready = true; lv.readyAt = performance.now(); requestRender(); resolve(true); };
+      (img.decode ? img.decode().then(done, done) : done());
+    };
+    img.onerror = () => resolve(false);
+    img.src = lv.src;
+  });
+}
+
+const worldAt = (sx, sy) => { const z = zoomOf(state.logZ); return { x: state.cam.x + (sx - state.w / 2) / z, y: state.cam.y + (sy - state.h / 2) / z }; };
+const screenOf = (wx, wy) => { const z = zoomOf(state.logZ); return { x: (wx - state.cam.x) * z + state.w / 2, y: (wy - state.cam.y) * z + state.h / 2 }; };
+const inside = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+
+function pin(sx, sy, world) {
+  const w = world || worldAt(sx, sy);
+  state.anchor.sx = sx; state.anchor.sy = sy; state.anchor.wx = w.x; state.anchor.wy = w.y;
+  state.homing = false;
+}
+// Where the view starts: the middle of the photograph, moved just enough to have the target well on the stage.
+function homeCentre() {
+  const z = zoomOf(state.fitLogZ), root = LEVELS[0].world;
+  const halfW = state.w / 2 / z, halfH = state.h / 2 / z;
+  const x = clamp(root.w / 2, target.x - HOME_KEEP * halfW, target.x + HOME_KEEP * halfW);
+  const y = clamp(root.h / 2, target.y - HOME_KEEP * halfH, target.y + HOME_KEEP * halfH);
+  return { x: clamp(x, halfW, root.w - halfW), y: clamp(y, halfH, root.h - halfH) };
+}
+function targetOnStage() {
+  const s = screenOf(target.x, target.y);
+  return s.x >= 0 && s.y >= 0 && s.x <= state.w && s.y <= state.h;
+}
+function lockOnTarget() {
+  const s = screenOf(target.x, target.y);
+  // an off-stage target is brought in from the nearest edge rather than from far outside
+  pin(clamp(s.x, 0, state.w), clamp(s.y, 0, state.h), target);
+  state.locked = true; state.vel.x = state.vel.y = 0;
+}
+function unlock() { state.locked = false; }
+
+function deepestAt(wx, wy) {
+  let d = 0;
+  for (let i = 1; i <= LAST; i++) { if (LEVELS[i].ready && inside(LEVELS[i].world, wx, wy)) d = i; else break; }
+  return d;
+}
+// How far in the view may go at this spot: until the sharpest picture there is stretched too far.
+function maxLogZAt(wx, wy) {
+  const i = deepestAt(wx, wy), lv = LEVELS[i];
+  let up = MAX_UPSCALE;
+  if (i === LAST) up = Math.max(state.w / lv.w, state.h / lv.h);   // the last picture stops when it fills the stage
+  return Math.log(up * lv.w / lv.world.w);
+}
+function requestZoom(delta) {
+  const limit = Math.max(maxLogZAt(state.anchor.wx, state.anchor.wy), state.logZ);
+  state.tLogZ = clamp(state.tLogZ + delta, state.fitLogZ, delta > 0 ? limit : Math.max(limit, state.tLogZ));
+  requestRender();
+}
+
+// Keep the photograph over the whole stage: the view never leaves the picture.
+function clampCamera() {
+  const z = zoomOf(state.logZ), root = LEVELS[0].world;
+  const halfW = state.w / 2 / z, halfH = state.h / 2 / z;
+  const cx = root.w <= 2 * halfW ? root.w / 2 : clamp(state.cam.x, halfW, root.w - halfW);
+  const cy = root.h <= 2 * halfH ? root.h / 2 : clamp(state.cam.y, halfH, root.h - halfH);
+  if (cx !== state.cam.x || cy !== state.cam.y) {
+    state.cam.x = cx; state.cam.y = cy;
+    const w = worldAt(state.anchor.sx, state.anchor.sy);
+    if (state.locked) { const s = screenOf(target.x, target.y); state.anchor.sx = s.x; state.anchor.sy = s.y; }
+    else { state.anchor.wx = w.x; state.anchor.wy = w.y; }
+    state.vel.x = state.vel.y = 0;
+  }
+}
+function solveCamera() {
+  const z = zoomOf(state.logZ);
+  state.cam.x = state.anchor.wx - (state.anchor.sx - state.w / 2) / z;
+  state.cam.y = state.anchor.wy - (state.anchor.sy - state.h / 2) / z;
+  clampCamera();
+}
+
+function formatMag(m) {
+  if (m < 10) return m.toFixed(1).replace(/\.0$/, '');
+  const digits = Math.floor(Math.log10(m)) + 1, unit = Math.pow(10, Math.max(0, digits - 2));
+  return (Math.round(m / unit) * unit).toLocaleString('en-US');
+}
+const localPoint = e => { const r = dom.stage.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+
+// ─── Render ─────────────────────────────────────────────────────────────────
+function requestRender() { state.dirty = true; if (!state.raf) state.raf = requestAnimationFrame(frame); }
+
+// One step of motion. Returns true while something is still moving.
+function step(dt) {
+  let moving = false;
+  if (state.hold > 0) { if (!state.locked) lockOnTarget(); requestZoom(HOLD_RATE * dt); }
+  if (state.hold < 0) { if (state.locked) unlock(); pin(state.w / 2, state.h / 2); requestZoom(-HOLD_RATE * dt); }
+  if (state.hold) moving = true;
+
+  const gap = state.tLogZ - state.logZ;
+  if (Math.abs(gap) > 1e-4) { state.logZ += gap * ease(dt, ZOOM_TAU); moving = true; } else state.logZ = state.tLogZ;
+
+  if (state.homing) {
+    const home = homeCentre(), k = ease(dt, HOME_TAU);
+    const dx = home.x - state.anchor.wx, dy = home.y - state.anchor.wy;
+    if ((Math.abs(dx) + Math.abs(dy)) * zoomOf(state.logZ) > 0.3) { state.anchor.wx += dx * k; state.anchor.wy += dy * k; moving = true; }
+    else { state.anchor.wx = home.x; state.anchor.wy = home.y; state.homing = false; }
+  } else if (state.locked && !state.dragging) {
+    const dx = state.w / 2 - state.anchor.sx, dy = state.h / 2 - state.anchor.sy;
+    if (Math.abs(dx) + Math.abs(dy) > 0.3) {
+      const k = ease(dt, RECENTRE_TAU);
+      state.anchor.sx += dx * k; state.anchor.sy += dy * k; moving = true;
+    }
+  } else if (!state.dragging && !state.pinch && (Math.abs(state.vel.x) + Math.abs(state.vel.y) > 4)) {
+    state.anchor.sx += state.vel.x * dt; state.anchor.sy += state.vel.y * dt;
+    const decay = Math.exp(-dt / INERTIA_TAU);
+    state.vel.x *= decay; state.vel.y *= decay; moving = true;
+  }
+  solveCamera();
+  return moving;
+}
+
+function drawLevels(now) {
+  const dpr = state.dpr, vw = dom.canvas.width, vh = dom.canvas.height;
+  const z = zoomOf(state.logZ) * dpr;
+  const minSide = Math.min(vw, vh);
+  let fading = false;
+
+  // screen rectangle (device px) and opacity of each level; a level is never more visible than the one it sits in
+  let outer = 1;
+  const boxes = LEVELS.map(lv => {
+    const w = lv.world.w * z, h = lv.world.h * z;
+    const x = (lv.world.x - state.cam.x) * z + vw / 2, y = (lv.world.y - state.cam.y) * z + vh / 2;
+    let alpha = 0;
+    if (lv.ready) {
+      alpha = clamp((now - lv.readyAt) / LOAD_FADE_MS, 0, 1);
+      if (alpha < 1) fading = true;
+      if (lv.fade) alpha *= smooth(lv.fade[0], lv.fade[1], Math.max(w, h) / minSide);
+    }
+    alpha *= outer; outer = alpha;
+    return { x, y, w, h, alpha };
+  });
+
+  // start from the deepest level whose solid middle covers the whole stage
+  let first = 0;
+  for (let i = LAST; i > 0; i--) {
+    const b = boxes[i], band = LEVELS[i].feather * Math.min(b.w, b.h);
+    if (b.alpha >= 1 && b.x + band <= 0 && b.y + band <= 0 && b.x + b.w - band >= vw && b.y + b.h - band >= vh) { first = i; break; }
+  }
+
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = STAGE_BLACK;
+  ctx.fillRect(0, 0, vw, vh);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+
+  for (let i = first; i <= LAST; i++) {
+    const lv = LEVELS[i], b = boxes[i];
+    if (b.w < 2) break;                                   // deeper levels are smaller still
+    if (b.alpha <= 0) continue;
+    const scale = b.w / lv.w;                             // device px per image px
+    const pad = Math.max(2, Math.ceil(scale * 2));
+    const x0 = Math.max(b.x, -pad), y0 = Math.max(b.y, -pad);
+    const x1 = Math.min(b.x + b.w, vw + pad), y1 = Math.min(b.y + b.h, vh + pad);
+    if (x1 <= x0 || y1 <= y0) break;                      // off the stage, and so is everything inside it
+    const m = clamp(Math.floor(-Math.log2(scale)), 0, lv.mips.length - 1);
+    const src = lv.mips[m];
+    const sw = src.width || lv.w, sh = src.height || lv.h;
+    ctx.globalAlpha = b.alpha;
+    ctx.drawImage(src,
+      (x0 - b.x) / b.w * sw, (y0 - b.y) / b.h * sh, (x1 - x0) / b.w * sw, (y1 - y0) / b.h * sh,
+      x0, y0, x1 - x0, y1 - y0);
+  }
+  ctx.globalAlpha = 1;
+
+  // deepest level that fills most of the view and holds its middle
+  let active = 0;
+  for (let i = 1; i <= LAST; i++) {
+    const b = boxes[i];
+    if (b.alpha > 0.5 && Math.max(b.w / vw, b.h / vh) >= 0.6 && inside(LEVELS[i].world, state.cam.x, state.cam.y)) active = i; else break;
+  }
+  state.active = active;
+  state.alphas = boxes.map(b => b.alpha);
+  return { fading, planetW: boxes[PLANET].w / dpr };
+}
+
+function renderHud(info) {
+  const mag = 'MAGNIFICATION: x' + formatMag(Math.exp(state.logZ - state.fitLogZ));
+  if (dom.mag.textContent !== mag) dom.mag.textContent = mag;
+
+  const cap = CAPTIONS[LEVELS[state.active].id];
+  if (cap) {
+    if (dom.capTitle.textContent !== cap[0]) { dom.capTitle.textContent = cap[0]; dom.capSub.textContent = cap[1]; }
+    dom.caption.hidden = false;
+  } else dom.caption.hidden = true;
+
+  // DOM contract for checks: what the viewer is showing right now
+  const ds = dom.stage.dataset, levelId = LEVELS[state.active].id;
+  if (ds.level !== levelId) ds.level = levelId;
+  ds.mag = Math.exp(state.logZ - state.fitLogZ).toPrecision(4);
+  ds.locked = String(state.locked);
+  ds.loaded = String(LEVELS.filter(lv => lv.ready).length);
+
+  const credit = FIRST_GENERATED > 0 && state.active >= FIRST_GENERATED ? CREDIT_DEEP : CREDIT_PHOTO;
+  if (dom.credit.textContent !== credit) dom.credit.textContent = credit;
+
+  // when the target has left the stage an arrow at the edge points back to it
+  const s = screenOf(target.x, target.y);
+  const onStage = s.x >= -8 && s.y >= -8 && s.x <= state.w + 8 && s.y <= state.h + 8;
+  // the beacon blinks on the target until the planet itself can be seen there
+  const beacon = onStage ? 1 - smooth(BEACON_FADE[0], BEACON_FADE[1], info.planetW) : 0;
+  dom.beacon.style.transform = `translate(${s.x.toFixed(2)}px, ${s.y.toFixed(2)}px)`;
+  dom.beacon.style.opacity = beacon.toFixed(3);
+  dom.beacon.style.visibility = beacon > 0.02 ? 'visible' : 'hidden';
+  ds.beacon = beacon > 0.02 ? 'on' : 'off';
+  if (onStage) dom.pointer.hidden = true;
+  else {
+    const cx = state.w / 2, cy = state.h / 2, dx = s.x - cx, dy = s.y - cy;
+    const k = Math.min((cx - 34) / Math.abs(dx || 1e-9), (cy - 34) / Math.abs(dy || 1e-9));
+    dom.pointer.style.transform = `translate(${(cx + dx * k).toFixed(1)}px, ${(cy + dy * k).toFixed(1)}px)`;
+    dom.pointer.style.setProperty('--turn', (Math.atan2(dy, dx) * 180 / Math.PI + 90).toFixed(1) + 'deg');
+    dom.pointer.hidden = false;
+  }
+}
+
+function frame(now) {
+  state.raf = 0;
+  const dt = state.lastT ? clamp((now - state.lastT) / 1000, 0.001, 0.1) : 0.016;
+  state.lastT = now;
+  const moving = step(dt);
+  const info = drawLevels(now);
+  renderHud(info);
+  state.dirty = false;
+  // step() may already have asked for the next frame; never queue a second one
+  if (state.raf) return;
+  if (moving || info.fading) state.raf = requestAnimationFrame(frame); else state.lastT = 0;
+}
+
+function resize() {
+  const r = dom.stage.getBoundingClientRect();
+  if (r.width < 2 || r.height < 2) return;
+  const wasFit = state.w === 0 || state.tLogZ <= state.fitLogZ + 1e-3;
+  const centre = state.w ? worldAt(state.w / 2, state.h / 2) : null;
+  state.w = r.width; state.h = r.height; state.dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+  dom.canvas.width = Math.round(state.w * state.dpr); dom.canvas.height = Math.round(state.h * state.dpr);
+  const root = LEVELS[0].world;
+  state.fitLogZ = Math.log(Math.max(state.w / root.w, state.h / root.h));
+  if (wasFit) state.logZ = state.tLogZ = state.fitLogZ;
+  else { state.tLogZ = Math.max(state.tLogZ, state.fitLogZ); state.logZ = Math.max(state.logZ, state.fitLogZ); }
+  const c = wasFit || !centre ? homeCentre() : centre;
+  state.cam.x = c.x; state.cam.y = c.y;
+  if (state.locked) lockOnTarget(); else pin(state.w / 2, state.h / 2);
+  requestRender();
+}
+
+function startOver() {
+  unlock(); state.hold = 0; state.vel.x = state.vel.y = 0;
+  const home = homeCentre(), zf = zoomOf(state.fitLogZ);
+  const k = 1 / zf - 1 / zoomOf(state.logZ);
+  if (k * zf > 0.02) {
+    // zoom out about the one point that brings the view back to its starting place
+    const dx = (state.cam.x - home.x) / k, dy = (state.cam.y - home.y) / k;
+    pin(state.w / 2 + dx, state.h / 2 + dy, { x: home.x + dx / zf, y: home.y + dy / zf });
+  } else { pin(state.w / 2, state.h / 2); state.homing = true; }   // already all the way out: glide across
+  state.tLogZ = state.fitLogZ;
+  requestRender();
+}
+
+function stepZoom(dir, at) {
+  if (dir > 0) {
+    // buttons and keys always head for the target; a double click does while the target is in view
+    if (!at || targetOnStage()) lockOnTarget(); else { unlock(); pin(at.x, at.y); }
+  } else { unlock(); const p = at || { x: state.w / 2, y: state.h / 2 }; pin(p.x, p.y); }
+  requestZoom(dir * STEP);
+}
+
+function toggleFull() {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else if (dom.viewer.requestFullscreen) dom.viewer.requestFullscreen().catch(() => {});
+}
+
+// ─── Listeners ──────────────────────────────────────────────────────────────
+dom.stage.addEventListener('wheel', e => {
+  e.preventDefault();
+  const p = localPoint(e);
+  const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? state.h : 1;
+  const d = clamp(-e.deltaY * unit * WHEEL_GAIN, -WHEEL_MAX, WHEEL_MAX);
+  if (!d) return;
+  state.vel.x = state.vel.y = 0;
+  if (d > 0) {
+    // While the target is in view, zooming in is steered to it wherever the pointer is: with nothing
+    // marking the spot, this is what makes zooming in lead somewhere. Out of view, zoom at the pointer.
+    if (!state.locked) { if (targetOnStage()) lockOnTarget(); else pin(p.x, p.y); }
+  } else { unlock(); pin(p.x, p.y); }
+  requestZoom(d);
+}, { passive: false });
+
+dom.stage.addEventListener('pointerdown', e => {
+  if (e.target.closest('button')) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  dom.stage.setPointerCapture(e.pointerId);
+  const p = localPoint(e);
+  state.pointers.set(e.pointerId, p);
+  unlock(); state.vel.x = state.vel.y = 0;
+  if (state.pointers.size === 1) {
+    state.dragging = true; dom.stage.classList.add('dragging');
+    pin(p.x, p.y); state.lastMove = { x: p.x, y: p.y, t: performance.now() };
+  } else if (state.pointers.size === 2) {
+    const [a, b] = [...state.pointers.values()];
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    state.pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1, logZ: state.logZ };
+    pin(mid.x, mid.y);
+  }
+  requestRender();
+});
+
+dom.stage.addEventListener('pointermove', e => {
+  const p = localPoint(e);
+  if (!state.pointers.has(e.pointerId)) return;
+  state.pointers.set(e.pointerId, p);
+  if (state.pinch && state.pointers.size >= 2) {
+    const [a, b] = [...state.pointers.values()];
+    state.anchor.sx = (a.x + b.x) / 2; state.anchor.sy = (a.y + b.y) / 2;
+    const want = state.pinch.logZ + Math.log((Math.hypot(a.x - b.x, a.y - b.y) || 1) / state.pinch.dist);
+    const limit = Math.max(maxLogZAt(state.anchor.wx, state.anchor.wy), state.logZ);
+    state.logZ = state.tLogZ = clamp(want, state.fitLogZ, limit);
+  } else if (state.dragging) {
+    const now = performance.now(), last = state.lastMove, dt = Math.max(1, now - last.t) / 1000;
+    const mix = 0.35;
+    state.vel.x += ((p.x - last.x) / dt - state.vel.x) * mix;
+    state.vel.y += ((p.y - last.y) / dt - state.vel.y) * mix;
+    state.lastMove = { x: p.x, y: p.y, t: now };
+    state.anchor.sx = p.x; state.anchor.sy = p.y;
+  }
+  requestRender();
+});
+
+function endPointer(e) {
+  if (!state.pointers.has(e.pointerId)) return;
+  state.pointers.delete(e.pointerId);
+  if (state.pointers.size < 2) state.pinch = null;
+  if (state.pointers.size === 0) {
+    state.dragging = false; dom.stage.classList.remove('dragging');
+    if (state.lastMove && performance.now() - state.lastMove.t > 90) state.vel.x = state.vel.y = 0;   // held still before release
+  } else {
+    const [a] = [...state.pointers.values()];
+    state.dragging = true; pin(a.x, a.y); state.lastMove = { x: a.x, y: a.y, t: performance.now() };
+    state.vel.x = state.vel.y = 0;
+  }
+  requestRender();
+}
+dom.stage.addEventListener('pointerup', endPointer);
+dom.stage.addEventListener('pointercancel', endPointer);
+
+dom.stage.addEventListener('dblclick', e => { if (!e.target.closest('button')) stepZoom(1, localPoint(e)); });
+
+dom.stage.addEventListener('keydown', e => {
+  if (e.target !== dom.stage || e.ctrlKey || e.metaKey || e.altKey) return;
+  const pan = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+  if (pan) { unlock(); pin(state.w / 2, state.h / 2); state.vel.x = pan[0] * 900; state.vel.y = pan[1] * 900; requestRender(); }
+  else if (e.key === '+' || e.key === '=') stepZoom(1, null);
+  else if (e.key === '-' || e.key === '_') stepZoom(-1, null);
+  else if (e.key === '0' || e.key === 'Home') startOver();
+  else if (e.key === 'f' || e.key === 'F') toggleFull();
+  else return;
+  e.preventDefault();
+});
+
+// Zoom buttons: a click is one step, holding keeps going.
+function holdButton(btn, dir) {
+  let pressedAt = 0;
+  btn.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    btn.setPointerCapture(e.pointerId); pressedAt = performance.now(); state.hold = dir; requestRender();
+  });
+  const release = () => { if (state.hold === dir) state.hold = 0; };
+  btn.addEventListener('pointerup', release);
+  btn.addEventListener('pointercancel', release);
+  btn.addEventListener('lostpointercapture', release);
+  btn.addEventListener('click', e => {
+    // keyboard activation, or a press too short to have moved the view much
+    if (e.detail === 0 || performance.now() - pressedAt < 220) stepZoom(dir, null);
+  });
+}
+holdButton(dom.zoomInBtn, 1);
+holdButton(dom.zoomOutBtn, -1);
+
+dom.pointer.addEventListener('click', () => { lockOnTarget(); requestRender(); });
+dom.homeBtn.addEventListener('click', startOver);
+dom.fullBtn.addEventListener('click', toggleFull);
+document.addEventListener('fullscreenchange', () => {
+  dom.fullLabel.textContent = document.fullscreenElement ? 'Leave full window' : 'Full window';
+});
+
+new ResizeObserver(resize).observe(dom.stage);
+new ResizeObserver(() => {
+  document.documentElement.style.setProperty('--bar-h', dom.header.getBoundingClientRect().height + 'px');
+}).observe(dom.header);
+addEventListener('load', () => icons());
+
+// ─── Init ───────────────────────────────────────────────────────────────────
+// Read-only view of the viewer for automated checks.
+window.__nebula = {
+  state, levels: LEVELS, target,
+  zoomTo(logZ) { lockOnTarget(); state.anchor.sx = state.w / 2; state.anchor.sy = state.h / 2; state.logZ = state.tLogZ = clamp(logZ, state.fitLogZ, maxLogZAt(target.x, target.y)); requestRender(); },
+  maxLogZ: () => maxLogZAt(target.x, target.y),
+};
+
+async function init() {
+  if (!LEVELS.length) return;
+  placeLevels();
+  resize();
+  icons();
+  await loadLevel(0);
+  LEVELS[0].readyAt = -LOAD_FADE_MS;                // the first picture is there from the first frame
+  drawLevels(performance.now());
+  requestRender();
+
+  // ─── Reveal ───
+  const FONT_WAIT_MS = 1500;
+  const BRAND_FONTS = ['400 1em Outfit', '700 1em Outfit', '400 1em "IBM Plex Sans"', '600 1em "IBM Plex Sans"', '400 1em "Roboto Mono"'];
+  Promise.race([
+    Promise.all(BRAND_FONTS.map(f => document.fonts.load(f).catch(() => null))),
+    new Promise(r => setTimeout(r, FONT_WAIT_MS)),
+  ]).then(() => { document.documentElement.classList.add('app-ready'); resize(); });
+
+  for (let i = 1; i <= LAST; i++) await loadLevel(i);
+}
+init();
+</script>
+</body>
+</html>

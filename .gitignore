@@ -1,0 +1,18 @@
+# source pictures and generated originals: large, and not needed to serve the app
+/original.jpg
+/wide.jpeg
+/planet.jpeg
+/habitat.jpeg
+/aliens.jpeg
+/img/*.png
+
+# working files
+scratch/
+mockups/
+plans/
+superpowers/
+progress.md
+review*.md
+*.plan.md
+*.draft.*
+__pycache__/
