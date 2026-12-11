@@ -627,7 +627,9 @@ function renderHud(info) {
 
   const cap = CAPTIONS[LEVELS[state.active].id];
   if (cap) {
-    if (dom.capTitle.textContent !== cap[0]) { dom.capTitle.textContent = cap[0]; dom.capSub.textContent = cap[1]; }
+    // each line on its own: neighbouring levels can share a title and differ in the second line
+    if (dom.capTitle.textContent !== cap[0]) dom.capTitle.textContent = cap[0];
+    if (dom.capSub.textContent !== cap[1]) dom.capSub.textContent = cap[1];
     dom.caption.hidden = false;
   } else dom.caption.hidden = true;
 
