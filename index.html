@@ -109,6 +109,9 @@
 
   /* ---- Narrow windows: the two side buttons keep their icon, the label stays for screen readers ---- */
   @media (max-width: 768px) {
+    /* the note wraps to a line of its own here: keep that line even while the note is off,
+       so the picture does not change size every time it comes and goes */
+    .credit-deep[hidden] { display: inline; visibility: hidden; }
     .edu-header-inner { gap: 8px; }
     .edu-logo { width: 48px; height: 48px; }
     .edu-app-title { font-size: 28px; margin-left: 6px; padding-left: 10px; }
@@ -172,6 +175,8 @@
 // ─── Constants ──────────────────────────────────────────────────────────────
 const LEVELS = window.NEBULA_LEVELS || [];
 const LAST = LEVELS.length - 1;
+// The first picture again, as a rectangle inside the last one: zooming in comes back round to the start.
+const LOOP = LAST > 0 ? (window.NEBULA_LOOP || null) : null;
 
 const ZOOM_TAU = 0.13;        // seconds: how fast the zoom catches up with the request
 const RECENTRE_TAU = 0.7;     // seconds: how fast a locked spot drifts to the middle
@@ -185,6 +190,9 @@ const STEP = Math.LN2;        // one click or key press = twice as close
 const MAX_UPSCALE = 4;        // screen px per image px before zooming in stops
 const LOAD_FADE_MS = 350;
 const MAX_DPR = 2;
+const LAP_GUARD = 8;          // inside the nested first picture, change over to the real one by this magnification at the latest
+const LAP_BACK = 6;           // and change back out only below this one
+const SOFT_MS = 400;          // how long the first picture takes to lose its soft edge after Start over
 const STAGE_BLACK = '#000000';   // under the picture until it has loaded
 
 // HUD wording, taken from the source frames. Shown once a level fills most of the view;
@@ -198,9 +206,12 @@ const CAPTIONS = {
   habitat: ['ZORBLAX-4 - SURFACE DESCENT LOCK', 'ATMOSPHERIC PENETRATION: LOW ALTITUDE (800m) | TARGET ACQUISITION: XENON OUTPOST 4-A | BIOLOGICAL SIGNATURES: DETECTED'],
   h1: ['ZORBLAX-4 - SURFACE DESCENT LOCK', 'ATMOSPHERIC PENETRATION: LOW ALTITUDE (800m) | TARGET ACQUISITION: XENON OUTPOST 4-A | BIOLOGICAL SIGNATURES: DETECTED'],
   f: ['MAXIMUM ZOOM REACHED | GROUND LEVEL ENCOUNTER', 'TARGET: EXTRATERRESTRIAL LIFEFORMS (STEREOTYPICAL GREEN) | STATUS: FRIENDLY | COGNITIVE CONTACT CONFIRMED'],
+  e1: ['MAXIMUM ZOOM EXCEEDED | EYE CONTACT', 'TARGET: LEFT EYE OF LIFEFORM 2 | STATUS: STILL FRIENDLY | BLINK RATE: 0'],
+  e2: ['REFLECTION DETECTED | SOURCE: ORION NEBULA (M42)', 'DISTANCE: 1,340 ly | THE LIFEFORM IS LOOKING AT THE SAME PICTURE'],
 };
 const FIRST_GENERATED = LEVELS.findIndex(lv => lv.id === 's1');
 const PLANET = Math.max(0, LEVELS.findIndex(lv => lv.id === 'planet'));
+const NEXT_BEACON = [60, 220];   // px: width of the nested first picture over which its own beacon comes in
 const BEACON_FADE = [10, 28];    // px: width of the planet picture over which the beacon hands over to the planet itself
 
 // ─── State ──────────────────────────────────────────────────────────────────
@@ -218,9 +229,13 @@ const state = {
   pointers: new Map(), pinch: null, dragging: false, lastMove: null,
   active: 0,                   // deepest level that fills most of the view
   alphas: [],                  // opacity each level was drawn with in the last frame
+  laps: 0,                     // times the view has come round through the loop (and not gone back out)
+  soft: 0,                     // 1 while the first picture is drawn with the soft edge it has as a reflection
+  allReady: false,
   raf: 0, lastT: 0, dirty: true,
 };
-const target = { x: 0.5, y: 0.5 };   // world point the deepest level is centred on
+const target = { x: 0.5, y: 0.5 };   // world point zooming in is steered to: it lies inside every level
+const loop = { x: 0, y: 0, w: 0, h: 0, s: 0 };   // world rectangle of the nested first picture, and its scale
 
 // ─── DOM refs ───────────────────────────────────────────────────────────────
 const $ = id => document.getElementById(id);
@@ -250,8 +265,15 @@ function placeLevels() {
     }
     lv.mips = []; lv.ready = false; lv.readyAt = 0;
   });
-  const deep = LEVELS[LAST].world;
-  target.x = deep.x + deep.w / 2; target.y = deep.y + deep.h / 2;
+  const deep = LEVELS[LAST].world, root = LEVELS[0].world;
+  if (LOOP) {
+    const [rx, ry, rw, rh] = LOOP.rect;
+    loop.w = rw * deep.w; loop.s = loop.w / root.w; loop.h = root.h * loop.s;
+    loop.x = deep.x + rx * deep.w;
+    loop.y = deep.y + ry * deep.h + (rh * deep.h - loop.h) / 2;
+    // the one point that sits at the same place in the picture and in its nested copy: every lap passes through it
+    target.x = loop.x / (1 - loop.s); target.y = loop.y / (1 - loop.s);
+  } else { target.x = deep.x + deep.w / 2; target.y = deep.y + deep.h / 2; }
 }
 
 function makeCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
@@ -274,13 +296,13 @@ function bakeFeather(g, w, h, feather) {
 }
 
 // Half-size copies down to a thumbnail, so a shrunken level is never sampled from far too many pixels.
-function buildMips(lv, img) {
+function mipChain(lv, img, feather) {
   let base = img;
-  if (lv.feather > 0) {
+  if (feather > 0) {
     base = makeCanvas(lv.w, lv.h);
     const g = base.getContext('2d');
     g.drawImage(img, 0, 0, lv.w, lv.h);
-    bakeFeather(g, lv.w, lv.h, lv.feather);
+    bakeFeather(g, lv.w, lv.h, feather);
   }
   const mips = [base];
   let w = lv.w, h = lv.h, prev = base;
@@ -292,8 +314,9 @@ function buildMips(lv, img) {
     g.drawImage(prev, 0, 0, w, h);
     mips.push(c); prev = c;
   }
-  lv.mips = mips;
+  return mips;
 }
+function buildMips(lv, img) { lv.mips = mipChain(lv, img, lv.feather); }
 
 function loadLevel(i) {
   const lv = LEVELS[i];
@@ -346,9 +369,46 @@ function deepestAt(wx, wy) {
 // How far in the view may go at this spot: until the sharpest picture there is stretched too far.
 function maxLogZAt(wx, wy) {
   const i = deepestAt(wx, wy), lv = LEVELS[i];
-  let up = MAX_UPSCALE;
-  if (i === LAST) up = Math.max(state.w / lv.w, state.h / lv.h);   // the last picture stops when it fills the stage
-  return Math.log(up * lv.w / lv.world.w);
+  if (!LOOP) {
+    const up = i === LAST ? Math.max(state.w / lv.w, state.h / lv.h) : MAX_UPSCALE;   // without a loop the last picture stops when it fills the stage
+    return Math.log(up * lv.w / lv.world.w);
+  }
+  if (!state.allReady) return Math.log(MAX_UPSCALE * lv.w / lv.world.w);
+  if (wx === target.x && wy === target.y) return Infinity;            // the way round has no end
+  if (i === LAST && inside(loop, wx, wy)) {
+    // inside the nested first picture: the same rule in its own frame, as deep as numbers can tell levels apart
+    const px = (wx - loop.x) / loop.s, py = (wy - loop.y) / loop.s;
+    let j = 0;
+    for (let n = 1; n <= LAST; n++) { if (LEVELS[n].ready && LEVELS[n].world.w > 1e-4 && inside(LEVELS[n].world, px, py)) j = n; else break; }
+    return Math.log(MAX_UPSCALE * LEVELS[j].w / (LEVELS[j].world.w * loop.s));
+  }
+  return Math.log(MAX_UPSCALE * lv.w / lv.world.w);
+}
+// Does the solid middle of a first-picture rectangle (or, with whole, all of it) cover the stage?
+function pictureCovers(r, whole) {
+  const z = zoomOf(state.logZ), band = whole ? 0 : LOOP.feather * Math.min(r.w, r.h);
+  const halfW = state.w / 2 / z, halfH = state.h / 2 / z;
+  return state.cam.x - halfW >= r.x + band && state.cam.x + halfW <= r.x + r.w - band &&
+         state.cam.y - halfH >= r.y + band && state.cam.y + halfH <= r.y + r.h - band;
+}
+// The loop. Once the nested first picture fills the stage the view is that picture, so the camera moves to
+// the same place in the real one: nothing on screen changes, and zooming in can go on for ever. After a lap
+// the first picture keeps the soft edge it had as a reflection, and zooming back out leaves it the way in.
+function wrapLoop() {
+  if (!LOOP || !state.allReady) return;
+  const root = LEVELS[0].world, logS = Math.log(loop.s), a = state.anchor;
+  const mag = state.logZ - state.fitLogZ;
+  if (pictureCovers(loop, false) || (pictureCovers(loop, true) && mag + logS >= Math.log(LAP_GUARD))) {
+    state.cam.x = (state.cam.x - loop.x) / loop.s; state.cam.y = (state.cam.y - loop.y) / loop.s;
+    if (state.locked) { a.wx = target.x; a.wy = target.y; }
+    else { a.wx = (a.wx - loop.x) / loop.s; a.wy = (a.wy - loop.y) / loop.s; }
+    state.logZ += logS; state.tLogZ += logS; state.laps++; state.soft = 1;
+  } else if (state.laps > 0 && mag < Math.log(LAP_BACK) && !pictureCovers(root, false)) {
+    state.cam.x = loop.x + state.cam.x * loop.s; state.cam.y = loop.y + state.cam.y * loop.s;
+    if (state.locked) { a.wx = target.x; a.wy = target.y; }
+    else { a.wx = loop.x + a.wx * loop.s; a.wy = loop.y + a.wy * loop.s; }
+    state.logZ -= logS; state.tLogZ -= logS; state.laps--; state.soft = state.laps > 0 ? 1 : 0;
+  }
 }
 function requestZoom(delta) {
   const limit = Math.max(maxLogZAt(state.anchor.wx, state.anchor.wy), state.logZ);
@@ -377,8 +437,13 @@ function solveCamera() {
   clampCamera();
 }
 
+const SUPERSCRIPT = '⁰¹²³⁴⁵⁶⁷⁸⁹';
 function formatMag(m) {
   if (m < 10) return m.toFixed(1).replace(/\.0$/, '');
+  if (m >= 1e15) {                                       // after a lap or two the plain number stops being readable
+    const e = Math.floor(Math.log10(m));
+    return (m / Math.pow(10, e)).toFixed(1) + ' × 10' + String(e).replace(/\d/g, d => SUPERSCRIPT[d]);
+  }
   const digits = Math.floor(Math.log10(m)) + 1, unit = Math.pow(10, Math.max(0, digits - 2));
   return (Math.round(m / unit) * unit).toLocaleString('en-US');
 }
@@ -413,76 +478,151 @@ function step(dt) {
     const decay = Math.exp(-dt / INERTIA_TAU);
     state.vel.x *= decay; state.vel.y *= decay; moving = true;
   }
+  if (state.laps === 0 && state.soft > 0) { state.soft = Math.max(0, state.soft - dt * 1000 / SOFT_MS); moving = true; }
   solveCamera();
+  wrapLoop();
   return moving;
 }
 
+let groupSheet = null, groupCtx = null;   // spare canvas for a half-shown reflection
 function drawLevels(now) {
   const dpr = state.dpr, vw = dom.canvas.width, vh = dom.canvas.height;
   const z = zoomOf(state.logZ) * dpr;
   const minSide = Math.min(vw, vh);
   let fading = false;
 
-  // screen rectangle (device px) and opacity of each level; a level is never more visible than the one it sits in
+  // What there is to draw: every level, then (with the loop) the levels once more inside the last one.
+  // Each entry has its screen rectangle in device px and its opacity; a level is never more visible than
+  // the one it sits in. The nested levels are one group, the reflection: their opacities are worked out
+  // as if it were solid, and the group as a whole gets the reflection's strength and its soft edge.
+  const inst = [];
   let outer = 1;
-  const boxes = LEVELS.map(lv => {
-    const w = lv.world.w * z, h = lv.world.h * z;
-    const x = (lv.world.x - state.cam.x) * z + vw / 2, y = (lv.world.y - state.cam.y) * z + vh / 2;
+  const add = (lv, nested) => {
+    const k = nested ? loop.s : 1, ox = nested ? loop.x : 0, oy = nested ? loop.y : 0;
+    const w = lv.world.w * k * z, h = lv.world.h * k * z;
+    const x = (ox + lv.world.x * k - state.cam.x) * z + vw / 2, y = (oy + lv.world.y * k - state.cam.y) * z + vh / 2;
+    const reflection = nested && lv === LEVELS[0];
     let alpha = 0;
     if (lv.ready) {
       alpha = clamp((now - lv.readyAt) / LOAD_FADE_MS, 0, 1);
       if (alpha < 1) fading = true;
-      if (lv.fade) alpha *= smooth(lv.fade[0], lv.fade[1], Math.max(w, h) / minSide);
+      if (lv.fade && !reflection) alpha *= smooth(lv.fade[0], lv.fade[1], Math.max(w, h) / minSide);
     }
     alpha *= outer; outer = alpha;
-    return { x, y, w, h, alpha };
-  });
+    inst.push({ lv, x, y, w, h, alpha, feather: reflection ? LOOP.feather : lv.feather });
+    return w;
+  };
+  for (const lv of LEVELS) add(lv, false);
+  const split = LEVELS.length;
+  let groupAlpha = 0;
+  if (LOOP && state.allReady) {
+    groupAlpha = outer; outer = 1;
+    for (const lv of LEVELS) { if (add(lv, true) < 2) break; }
+    const r = inst[split];
+    groupAlpha *= LOOP.min + (1 - LOOP.min) * smooth(LOOP.fade[0], LOOP.fade[1], Math.max(r.w, r.h) / minSide);
+  }
+  const shown = i => inst[i].alpha * (i < split ? 1 : groupAlpha);
+  const solidCovers = (b, feather) => {
+    const band = feather * Math.min(b.w, b.h);
+    return b.x + band <= 0 && b.y + band <= 0 && b.x + b.w - band >= vw && b.y + b.h - band >= vh;
+  };
+  // the soft edge of a first picture matters only while it is on the stage
+  const softMain = LOOP && state.soft > 0 && !solidCovers(inst[0], LOOP.feather);
+  const softNested = inst.length > split && !solidCovers(inst[split], LOOP.feather);
 
-  // start from the deepest level whose solid middle covers the whole stage
+  // start from the deepest one whose solid middle covers the whole stage
+  // (nothing nested can be that while the eye still shows through the reflection's edge)
   let first = 0;
-  for (let i = LAST; i > 0; i--) {
-    const b = boxes[i], band = LEVELS[i].feather * Math.min(b.w, b.h);
-    if (b.alpha >= 1 && b.x + band <= 0 && b.y + band <= 0 && b.x + b.w - band >= vw && b.y + b.h - band >= vh) { first = i; break; }
+  for (let i = (softNested ? split : inst.length) - 1; i > 0; i--) {
+    if (shown(i) >= 1 && solidCovers(inst[i], inst[i].feather)) { first = i; break; }
   }
 
   ctx.globalAlpha = 1;
   ctx.fillStyle = STAGE_BLACK;
   ctx.fillRect(0, 0, vw, vh);
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
 
-  for (let i = first; i <= LAST; i++) {
-    const lv = LEVELS[i], b = boxes[i];
-    if (b.w < 2) break;                                   // deeper levels are smaller still
-    if (b.alpha <= 0) continue;
-    const scale = b.w / lv.w;                             // device px per image px
-    const pad = Math.max(2, Math.ceil(scale * 2));
-    const x0 = Math.max(b.x, -pad), y0 = Math.max(b.y, -pad);
-    const x1 = Math.min(b.x + b.w, vw + pad), y1 = Math.min(b.y + b.h, vh + pad);
-    if (x1 <= x0 || y1 <= y0) break;                      // off the stage, and so is everything inside it
-    const m = clamp(Math.floor(-Math.log2(scale)), 0, lv.mips.length - 1);
-    const src = lv.mips[m];
-    const sw = src.width || lv.w, sh = src.height || lv.h;
-    ctx.globalAlpha = b.alpha;
-    ctx.drawImage(src,
-      (x0 - b.x) / b.w * sw, (y0 - b.y) / b.h * sh, (x1 - x0) / b.w * sw, (y1 - y0) / b.h * sh,
-      x0, y0, x1 - x0, y1 - y0);
+  const run = (g, from, to) => {
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    for (let i = from; i < to; i++) {
+      const b = inst[i], lv = b.lv;
+      if (b.w < 2) break;                                 // deeper levels are smaller still
+      if (b.alpha <= 0) continue;
+      const scale = b.w / lv.w;                           // device px per image px
+      const pad = Math.max(2, Math.ceil(scale * 2));
+      const x0 = Math.max(b.x, -pad), y0 = Math.max(b.y, -pad);
+      const x1 = Math.min(b.x + b.w, vw + pad), y1 = Math.min(b.y + b.h, vh + pad);
+      if (x1 <= x0 || y1 <= y0) break;                    // off the stage, and so is everything inside it
+      const src = lv.mips[clamp(Math.floor(-Math.log2(scale)), 0, lv.mips.length - 1)];
+      const sw = src.width || lv.w, sh = src.height || lv.h;
+      g.globalAlpha = b.alpha;
+      g.drawImage(src,
+        (x0 - b.x) / b.w * sw, (y0 - b.y) / b.h * sh, (x1 - x0) / b.w * sw, (y1 - y0) / b.h * sh,
+        x0, y0, x1 - x0, y1 - y0);
+    }
+    g.globalAlpha = 1;
+  };
+  // A first picture with everything inside it, laid on as one sheet: painted solid on a spare canvas,
+  // given the soft edge of a reflection (as strong as `soft`), then put on the stage at `alpha`.
+  const sheet = (from, to, box, soft, alpha) => {
+    const x0 = Math.max(0, Math.floor(box.x)), y0 = Math.max(0, Math.floor(box.y));
+    const x1 = Math.min(vw, Math.ceil(box.x + box.w)), y1 = Math.min(vh, Math.ceil(box.y + box.h));
+    if (x1 <= x0 || y1 <= y0) return;
+    if (!groupSheet) { groupSheet = makeCanvas(vw, vh); groupCtx = groupSheet.getContext('2d'); }
+    if (groupSheet.width !== vw || groupSheet.height !== vh) { groupSheet.width = vw; groupSheet.height = vh; }
+    const g = groupCtx;
+    g.clearRect(x0, y0, x1 - x0, y1 - y0);
+    run(g, from, to);
+    if (soft > 0) {
+      const band = LOOP.feather * Math.min(box.w, box.h);
+      g.globalCompositeOperation = 'destination-in';
+      for (const horizontal of [true, false]) {
+        // only the stretch of the edge ramp that is on the stage, so the numbers stay small
+        const lo = horizontal ? x0 : y0, hi = horizontal ? x1 : y1;
+        const start = horizontal ? box.x : box.y, size = horizontal ? box.w : box.h;
+        const grad = horizontal ? g.createLinearGradient(lo, 0, hi, 0) : g.createLinearGradient(0, lo, 0, hi);
+        for (let k = 0; k <= 32; k++) {
+          const u = k / 32, at = lo + (hi - lo) * u;
+          const e = clamp(Math.min(at - start, start + size - at) / band, 0, 1);
+          grad.addColorStop(u, `rgba(0,0,0,${(1 - soft + soft * e * e * (3 - 2 * e)).toFixed(4)})`);
+        }
+        g.fillStyle = grad; g.fillRect(x0, y0, x1 - x0, y1 - y0);
+      }
+      g.globalCompositeOperation = 'source-over';
+    }
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(groupSheet, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
+    ctx.globalAlpha = 1;
+  };
+
+  if (first < split) {
+    // after a lap the first picture is still the reflection it was: soft-edged, over black
+    if (softMain) sheet(first, split, inst[0], state.soft, 1); else run(ctx, first, split);
   }
-  ctx.globalAlpha = 1;
+  if (inst.length > split && groupAlpha > 0 && inst[split].w >= 2) {
+    if (softNested || groupAlpha < 0.999) sheet(split, inst.length, inst[split], softNested ? 1 : 0, groupAlpha);
+    else run(ctx, Math.max(first, split), inst.length);
+  }
 
-  // deepest level that fills most of the view and holds its middle
+  // deepest level that fills most of the view and holds its middle; the nested first picture counts as the first
   let active = 0;
-  for (let i = 1; i <= LAST; i++) {
-    const b = boxes[i];
-    if (b.alpha > 0.5 && Math.max(b.w / vw, b.h / vh) >= 0.6 && inside(LEVELS[i].world, state.cam.x, state.cam.y)) active = i; else break;
+  for (let i = 1; i < inst.length; i++) {
+    const b = inst[i];
+    if (shown(i) > 0.5 && Math.max(b.w / vw, b.h / vh) >= 0.6 && b.x <= vw / 2 && b.y <= vh / 2 && b.x + b.w >= vw / 2 && b.y + b.h >= vh / 2) active = i; else break;
   }
-  state.active = active;
-  state.alphas = boxes.map(b => b.alpha);
-  return { fading, planetW: boxes[PLANET].w / dpr };
+  state.active = active % split;
+  state.alphas = inst.slice(0, split).map(b => b.alpha);
+  // the planet picture of whichever copy of the trip is coming up
+  const nestedPlanet = inst[split + PLANET], reflection = inst[split];
+  return { fading, planetW: inst[PLANET].w / dpr,
+    nextPlanetW: nestedPlanet ? nestedPlanet.w / dpr : inst[PLANET].w * (LOOP ? loop.s : 0) / dpr,
+    nextAlpha: reflection ? groupAlpha * smooth(NEXT_BEACON[0], NEXT_BEACON[1], reflection.w / dpr) : 0 };
 }
 
 function renderHud(info) {
-  const mag = 'MAGNIFICATION: x' + formatMag(Math.exp(state.logZ - state.fitLogZ));
+  // the count carries on through every lap: the picture never jumps, so neither does the number
+  const total = state.logZ - state.fitLogZ - (LOOP ? state.laps * Math.log(loop.s) : 0);
+  const mag = 'MAGNIFICATION: x' + formatMag(Math.exp(total));
   if (dom.mag.textContent !== mag) dom.mag.textContent = mag;
 
   const cap = CAPTIONS[LEVELS[state.active].id];
@@ -497,6 +637,8 @@ function renderHud(info) {
   ds.mag = Math.exp(state.logZ - state.fitLogZ).toPrecision(4);
   ds.locked = String(state.locked);
   ds.loaded = String(LEVELS.filter(lv => lv.ready).length);
+  ds.laps = String(state.laps);
+  ds.total = Math.exp(total).toPrecision(4);
 
   // the note about generated images joins the photo credit once the view is past the photograph
   const deep = FIRST_GENERATED > 0 && state.active >= FIRST_GENERATED;
@@ -506,7 +648,9 @@ function renderHud(info) {
   const s = screenOf(target.x, target.y);
   const onStage = s.x >= -8 && s.y >= -8 && s.x <= state.w + 8 && s.y <= state.h + 8;
   // the beacon blinks on the target until the planet itself can be seen there
-  const beacon = onStage ? 1 - smooth(BEACON_FADE[0], BEACON_FADE[1], info.planetW) : 0;
+  // (and again in the nested first picture, as strongly as that picture shows)
+  const beacon = !onStage ? 0 : Math.max(1 - smooth(BEACON_FADE[0], BEACON_FADE[1], info.planetW),
+    info.nextAlpha * (1 - smooth(BEACON_FADE[0], BEACON_FADE[1], info.nextPlanetW)));
   dom.beacon.style.transform = `translate(${s.x.toFixed(2)}px, ${s.y.toFixed(2)}px)`;
   dom.beacon.style.opacity = beacon.toFixed(3);
   dom.beacon.style.visibility = beacon > 0.02 ? 'visible' : 'hidden';
@@ -561,6 +705,7 @@ function startOver() {
     pin(state.w / 2 + dx, state.h / 2 + dy, { x: home.x + dx / zf, y: home.y + dy / zf });
   } else { pin(state.w / 2, state.h / 2); state.homing = true; }   // already all the way out: glide across
   state.tLogZ = state.fitLogZ;
+  state.laps = 0;                                        // back to the plain first picture; step() takes its soft edge away
   requestRender();
 }
 
@@ -700,8 +845,20 @@ addEventListener('load', () => icons());
 // Read-only view of the viewer for automated checks.
 window.__nebula = {
   state, levels: LEVELS, target,
+  loop, hasLoop: !!LOOP,
   zoomTo(logZ) { lockOnTarget(); state.anchor.sx = state.w / 2; state.anchor.sy = state.h / 2; state.logZ = state.tLogZ = clamp(logZ, state.fitLogZ, maxLogZAt(target.x, target.y)); requestRender(); },
-  maxLogZ: () => maxLogZAt(target.x, target.y),
+  // the zoom, centred on the target, at which the trip is over: the last picture fills the stage,
+  // or with the loop the nested first picture takes over
+  maxLogZ() {
+    if (!LOOP) return maxLogZAt(target.x, target.y);
+    const reach = band => {
+      const dx = Math.min(target.x - loop.x - band, loop.x + loop.w - band - target.x);
+      const dy = Math.min(target.y - loop.y - band, loop.y + loop.h - band - target.y);
+      return dx > 0 && dy > 0 ? Math.log(Math.max(state.w / 2 / dx, state.h / 2 / dy)) : Infinity;
+    };
+    const guard = state.fitLogZ - Math.log(loop.s) + Math.log(LAP_GUARD);
+    return Math.min(reach(LOOP.feather * Math.min(loop.w, loop.h)), Math.max(reach(0), guard));
+  },
 };
 
 async function init() {
@@ -722,7 +879,9 @@ async function init() {
     new Promise(r => setTimeout(r, FONT_WAIT_MS)),
   ]).then(() => { document.documentElement.classList.add('app-ready'); resize(); });
 
-  for (let i = 1; i <= LAST; i++) await loadLevel(i);
+  let all = true;
+  for (let i = 1; i <= LAST; i++) all = (await loadLevel(i)) && all;
+  state.allReady = all;
 }
 init();
 </script>

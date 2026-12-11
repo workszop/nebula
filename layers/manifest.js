@@ -188,5 +188,41 @@ window.NEBULA_LEVELS = [
    0.30000000000000016
   ],
   "feather": 0.14
+ },
+ {
+  "id": "e1",
+  "src": "layers/e1.webp",
+  "w": 1536,
+  "h": 1024,
+  "rect": [
+   0.3600260416666667,
+   0.265625,
+   0.25,
+   0.25
+  ],
+  "feather": 0.26,
+  "fade": [
+   0.3,
+   1.0
+  ]
+ },
+ {
+  "id": "e2",
+  "src": "layers/e2.webp",
+  "w": 1536,
+  "h": 1024,
+  "rect": [
+   0.255859375,
+   0.427734375,
+   0.25,
+   0.25
+  ],
+  "feather": 0.24,
+  "fade": [
+   0.3,
+   1.0
+  ]
  }
 ];
+// The first level again, as a rectangle inside the last one.
+window.NEBULA_LOOP = {"rect": [0.45989583333333334, 0.4182123972534082, 0.20000000000000004, 0.2768564554931836], "feather": 0.25, "fade": [0.1, 2.0], "min": 0.3};

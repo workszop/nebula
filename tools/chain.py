@@ -57,6 +57,16 @@ HAB_AIM = (1003, 1678)
 H1_IN_HAB = centred(*HAB_AIM, 400, 400 * GEN_H / GEN_W)
 F_IN_HAB = centred(*HAB_AIM, 120, 120 * GEN_H / GEN_W)
 
+# The way round: from the last surface frame into one alien's eye, where the
+# photograph the trip started from sits as a reflection. e1 is the face, e2 the
+# eye; both are four times closer than the frame before.
+E1_IN_F = centred(745, 400, GEN_W / 4, GEN_H / 4)          # in f pixels: the middle alien's head
+E2_IN_E1 = centred(585, 566, GEN_W / 4, GEN_H / 4)         # in e1 pixels: its left eye
+LOOP_CENTRE = (860, 570)                                   # in e2 pixels: the dark middle of the eye, clear of its highlight
+LOOP_W = GEN_W * 0.2
+A0_ASPECT = (A0_BOX[3] - A0_BOX[1]) / (A0_BOX[2] - A0_BOX[0])
+LOOP_IN_E2 = centred(*LOOP_CENTRE, LOOP_W, LOOP_W * A0_ASPECT)   # the whole first picture again
+
 
 def rel(inner, outer):
     """inner box expressed as fractions (x, y, w, h) of the outer box."""

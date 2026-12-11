@@ -121,3 +121,26 @@ Generated with /img (Codex image tool).
 - g2.png is no longer used: the planet now appears four stages later (s5, s6).
 - s2 to s6 were each repainted from a rectangle of the finished stage before it
   (tools/prep.py sN, then tools/build.py), so they have to be made in order.
+
+## e1.png
+
+- date: 2026-12-11
+- aspect: landscape
+- style: detailed stylised digital illustration, concept art for an animated film, warm soft evening light, bold dark outlines, the same look as attached image 1
+- both sample: scratch/in/e1-in.png
+- prompt: A faithful high-resolution repaint of attached image 1 itself, which is a blurry enlargement of a painted close-up of a small friendly green cartoon alien seen from the front, standing on a sandy brown dirt path. Keep the composition exactly: the round green head stays in the centre at exactly the same size and position, with the same two thin antennae ending in small glowing green balls that touch the top edge, the same two very large glossy black almond-shaped eyes at the same positions and the same size, each with one small white highlight in its upper left, the same two small nostrils, the same closed smiling mouth, the thin neck, and at the bottom edge the top of a parchment sign held by two small glowing green clips. The sandy brown ground with a few shallow footprints on the left and a touch of green moss in the upper right corner stays the same, with the same colours and brightness. Replace the blur with crisp painted detail: subtle skin texture and soft freckles on the forehead, clean shading, fine grains of sand. The eyes stay deep glossy black, almost pure black in their middle, like polished black glass. Do not add new objects or characters. No text, no labels, no frame.
+
+## e2.png
+
+- date: 2026-12-11
+- aspect: landscape
+- style: detailed stylised digital illustration, concept art for an animated film, warm soft evening light, bold dark outlines, the same look as attached image 1
+- both sample: scratch/in/e2-in.png
+- prompt: A faithful high-resolution repaint of attached image 1 itself, which is a blurry enlargement of an extreme close-up of one eye of a friendly green cartoon alien. Keep the composition exactly: the single very large glossy black almond-shaped eye fills the middle of the picture at exactly the same size, position and outline, surrounded by the same smooth bright green skin with the soft raised eyelid ridge above and below it, the dark outline of the head and a strip of sandy brown ground along the left edge, and the edge of a small nostril in the lower right corner. The one soft white highlight stays in the upper left part of the eye at the same place and size, with the same thin warm rim of reflected light along the left inner edge of the eye and one tiny glint near the lower right. Replace the blur with crisp painted detail: clean edges, subtle skin texture, smooth shading. The whole middle and right of the eye is deep, smooth, pure black, like polished black glass looking into deep space, completely empty: no pupil, no iris, no reflections of scenery, no stars. Do not add new objects. No text, no labels, no frame.
+
+## Note on the eye stages (2026-12-11)
+
+- e1 (the middle alien's face) is repainted from a rectangle of the finished f, e2 (its left eye) from a
+  rectangle of the finished e1: tools/prep.py e1, then tools/build.py e1, then the same for e2.
+- The photograph inside the eye is not generated: the viewer draws the first picture there itself
+  (LOOP in tools/build.py), which is what closes the loop.

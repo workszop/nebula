@@ -1,6 +1,6 @@
 """Build the input pictures for the generated bridge frames.
 
-Usage: python3 tools/prep.py wave1 | wave2 | s1 | s2 ... s6
+Usage: python3 tools/prep.py wave1 | wave2 | s1 | s2 ... s6 | e1 | e2
 wave1 and wave2 prepare the planet and surface frames; sN prepares one space
 stage from the finished stage before it (run tools/build.py in between).
 Writes PNGs to scratch/in/. Each one is a crop of its parent level, enlarged to
@@ -93,11 +93,23 @@ def space(name):
     im.save(OUT / f"{name}-in.png")
 
 
+def eye(name):
+    """Input for the way into the eye: e1 from the finished f, e2 from the finished e1."""
+    prev, box = {"e1": ("f", C.E1_IN_F), "e2": ("e1", C.E2_IN_E1)}[name]
+    parent = Image.open(ROOT / "scratch" / "stage" / f"{prev}.png").convert("RGB")
+    crop_to(parent, box).save(OUT / f"{name}-in.png")
+
+
 # HUD regions in source pixels
 C_PLANET_CLEAN = (830, 700, 1690, 1560)
 C_HAB_CLEAN = (875, 1025, 1575, 1725)
 
 if __name__ == "__main__":
     arg = sys.argv[1]
-    space(arg) if arg in C.SPACE else {"wave1": wave1, "wave2": wave2}[arg]()
+    if arg in C.SPACE:
+        space(arg)
+    elif arg in ("e1", "e2"):
+        eye(arg)
+    else:
+        {"wave1": wave1, "wave2": wave2}[arg]()
     print("written to", OUT)

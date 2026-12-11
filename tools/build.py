@@ -6,6 +6,10 @@ Reads the source pictures (original.jpg, scratch/*-clean.png, img/*.png) and
 writes layers/*.webp plus layers/manifest.js. Stops at the first level whose
 source picture does not exist yet, so the chain can be built stage by stage.
 
+Finished levels are cached as PNG in scratch/stage/. With ids given, every
+other level is taken from that cache, which turns a three-minute build into
+seconds; run without ids after changing a level that others depend on.
+
 Each level is placed on a rectangle of its parent. Where a level was repainted
 from that rectangle, its outer band is nudged toward the parent's broad colours
 so the soft edge the viewer draws has nothing to reveal. The finished space
@@ -80,7 +84,17 @@ LEVELS = [
     dict(id="habitat", load=clean("habitat"), rect=C.rel(C.HAB_IN_T2, GEN_BOX), feather=0.22, match=0, fade=[0.30, 0.85]),
     dict(id="h1", load=gen("h1"), rect=C.rel(C.H1_IN_HAB, HAB_BOX), feather=0.14, match=1.0, inner=0.3),
     dict(id="f", load=gen("f"), rect=C.rel(C.F_IN_HAB, C.H1_IN_HAB), feather=0.14, match=1.0, carry=True),
+    # into the eye: crisper repaints of a small patch, so the same recipe as t1
+    dict(id="e1", load=gen("e1"), rect=C.rel(C.E1_IN_F, GEN_BOX), feather=0.26, match=1.0, inner=1.0,
+         fade=[0.30, 1.0]),
+    dict(id="e2", load=gen("e2"), rect=C.rel(C.E2_IN_E1, GEN_BOX), feather=0.24, match=1.0, inner=0.4,
+         fade=[0.30, 1.0]),
 ]
+
+# The first picture again, inside the last one: this closes the loop. It shows
+# dimly (`min`) while small and reaches full strength between `fade` sizes; its
+# soft edge is wide, so it reads as a reflection in the eye.
+LOOP = dict(rect=C.rel(C.LOOP_IN_E2, GEN_BOX), feather=0.25, fade=[0.10, 2.0], min=0.30)
 
 
 def lowpass_diff(under, own, sigma):
@@ -136,15 +150,19 @@ def main():
             print(f"stopped before {lv['id']}: {Path(err.filename).name} is missing")
             break
         raw = im
-        if lv.get("carry"):
-            im = carry_over(im, lv["rect"], parent_raw, parent)
-        if parent is not None and lv["match"] > 0:
-            im = match_border(im, parent, lv["rect"], lv["match"], lv.get("inner", 0.0), lv.get("broad", False))
+        cached = STAGE / f"{lv['id']}.png"
+        fresh = not only or lv["id"] in only or not cached.exists()
+        if not fresh:
+            im = Image.open(cached).convert("RGB")
+        else:
+            if lv.get("carry"):
+                im = carry_over(im, lv["rect"], parent_raw, parent)
+            if parent is not None and lv["match"] > 0:
+                im = match_border(im, parent, lv["rect"], lv["match"], lv.get("inner", 0.0), lv.get("broad", False))
+            im.save(cached)
         path = OUT / f"{lv['id']}.webp"
-        if not only or lv["id"] in only or not path.exists():
+        if fresh or not path.exists():
             im.save(path, "WEBP", quality=88, method=6)
-        if lv["id"] in C.SPACE and (not only or lv["id"] in only):
-            im.save(STAGE / f"{lv['id']}.png")
         entry = dict(id=lv["id"], src=f"layers/{lv['id']}.webp", w=im.width, h=im.height,
                      rect=lv["rect"], feather=lv["feather"])
         if "fade" in lv:
@@ -152,9 +170,12 @@ def main():
         manifest.append(entry)
         print(f"{lv['id']:8s} {im.width}x{im.height}  {path.stat().st_size / 1024:7.0f} kB")
         parent, parent_raw = im, raw
-    (OUT / "manifest.js").write_text(
-        "// Written by tools/build.py. rect = [x, y, w, h] inside the parent level, as fractions.\n"
-        "window.NEBULA_LEVELS = " + json.dumps(manifest, indent=1) + ";\n")
+    text = ("// Written by tools/build.py. rect = [x, y, w, h] inside the parent level, as fractions.\n"
+            "window.NEBULA_LEVELS = " + json.dumps(manifest, indent=1) + ";\n")
+    if len(manifest) == len(LEVELS):
+        text += ("// The first level again, as a rectangle inside the last one.\n"
+                 "window.NEBULA_LOOP = " + json.dumps(LOOP) + ";\n")
+    (OUT / "manifest.js").write_text(text)
 
 
 if __name__ == "__main__":
