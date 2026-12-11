@@ -94,8 +94,8 @@
 
   /* ---- Beacon: one small blinking point on the place worth zooming into ---- */
   .beacon { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
-  .beacon::before { content: ""; position: absolute; left: -2px; top: -2px; width: 4px; height: 4px; border-radius: 50%;
-    background: var(--paper); box-shadow: 0 0 5px 1px color-mix(in srgb, var(--paper) 70%, transparent);
+  .beacon::before { content: ""; position: absolute; left: -1px; top: -1px; width: 2px; height: 2px; border-radius: 50%;
+    background: var(--paper); box-shadow: 0 0 2px 0 color-mix(in srgb, var(--paper) 60%, transparent);
     animation: beacon-blink 1.4s ease-in-out infinite; }
   @keyframes beacon-blink { 0%, 100% { opacity: 1; } 50% { opacity: .08; } }
   @media (prefers-reduced-motion: reduce) { .beacon::before { animation: none; } }
