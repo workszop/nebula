@@ -51,6 +51,8 @@ T2_IN_T1 = centred(540, 640, GEN_W / 4, GEN_H / 4)
 # habitat.jpeg inside T2, in T2 pixels (a quarter of its width)
 HAB_IN_T2_W = GEN_W / 4
 HAB_IN_T2 = centred(GEN_W / 2, GEN_H / 2, HAB_IN_T2_W, HAB_IN_T2_W * HAB_H / HAB_W)
+# Mid-descent: keep the original outpost footprint fixed inside a wider cloud break.
+CLOUD_IN_T2 = centred(GEN_W / 2, GEN_H / 2, GEN_W / 2, GEN_H / 2)
 
 # boxes in habitat.jpeg pixels (the three figures on the path)
 HAB_AIM = (1003, 1678)

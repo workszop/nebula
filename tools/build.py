@@ -80,8 +80,11 @@ LEVELS = [
          fade=[0.30, 1.0]),
     dict(id="t2", load=gen("t2"), rect=C.rel(C.T2_IN_T1, GEN_BOX), feather=0.20, match=1.0, carry=True,
          fade=[0.30, 1.0]),
-    # the landscape arrives through the cloud bank painted in the middle of t2
-    dict(id="habitat", load=clean("habitat"), rect=C.rel(C.HAB_IN_T2, GEN_BOX), feather=0.22, match=0, fade=[0.30, 0.85]),
+    # The cloud break reveals the river and landing pad before the mist clears.
+    dict(id="cloud", load=gen("cloud"), rect=C.rel(C.CLOUD_IN_T2, GEN_BOX), feather=0.18,
+         match=1.0, inner=0.0, fade=[0.30, 0.85]),
+    dict(id="habitat", load=clean("habitat"), rect=C.rel(C.HAB_IN_T2, C.CLOUD_IN_T2),
+         feather=0.22, match=0, fade=[0.70, 1.30]),
     dict(id="h1", load=gen("h1"), rect=C.rel(C.H1_IN_HAB, HAB_BOX), feather=0.14, match=1.0, inner=0.3),
     dict(id="f", load=gen("f"), rect=C.rel(C.F_IN_HAB, C.H1_IN_HAB), feather=0.14, match=1.0, carry=True),
     # into the eye: crisper repaints of a small patch, so the same recipe as t1

@@ -1,6 +1,6 @@
 """Build the input pictures for the generated bridge frames.
 
-Usage: python3 tools/prep.py wave1 | wave2 | s1 | s2 ... s6 | e1 | e2
+Usage: python3 tools/prep.py wave1 | wave2 | s1 | s2 ... s6 | e1 | e2 | cloud
 wave1 and wave2 prepare the planet and surface frames; sN prepares one space
 stage from the finished stage before it (run tools/build.py in between).
 Writes PNGs to scratch/in/. Each one is a crop of its parent level, enlarged to
@@ -100,6 +100,15 @@ def eye(name):
     crop_to(parent, box).save(OUT / f"{name}-in.png")
 
 
+def cloud():
+    parent = Image.open(ROOT / "scratch" / "stage" / "t2.png").convert("RGB")
+    habitat = Image.open(ROOT / "scratch" / "stage" / "habitat.png").convert("RGB")
+    guide = crop_to(parent, C.CLOUD_IN_T2)
+    paste_child(guide, habitat, box_in(C.HAB_IN_T2, C.CLOUD_IN_T2),
+               lambda size: soft_ellipse(size).point(lambda v: round(v * 0.62)))
+    guide.save(OUT / "cloud-in.png")
+
+
 # HUD regions in source pixels
 C_PLANET_CLEAN = (830, 700, 1690, 1560)
 C_HAB_CLEAN = (875, 1025, 1575, 1725)
@@ -111,5 +120,5 @@ if __name__ == "__main__":
     elif arg in ("e1", "e2"):
         eye(arg)
     else:
-        {"wave1": wave1, "wave2": wave2}[arg]()
+        {"wave1": wave1, "wave2": wave2, "cloud": cloud}[arg]()
     print("written to", OUT)

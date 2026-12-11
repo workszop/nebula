@@ -14,7 +14,8 @@ you round to the start, as many times as you like.
 
 - `index.html` is the whole app: a Canvas 2D viewer with no build step. It also
   runs when opened as a local file.
-- `layers/` holds 16 pictures. Each one sits on a rectangle of the one before
+- `layers/` holds 17 pictures, including a break in the clouds above the outpost.
+  Each one sits on a rectangle of the one before
   it, and all of them are drawn every frame with soft edges, so there is no cut
   between them. `layers/manifest.js` lists the rectangles.
 - The loop: the first picture is drawn once more inside the last one. When that

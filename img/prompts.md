@@ -144,3 +144,9 @@ Generated with /img (Codex image tool).
   rectangle of the finished e1: tools/prep.py e1, then tools/build.py e1, then the same for e2.
 - The photograph inside the eye is not generated: the viewer draws the first picture there itself
   (LOOP in tools/build.py), which is what closes the loop.
+
+## cloud.png
+
+- Tool: built-in image generation, 3:2 landscape.
+- Reference: `python3 tools/prep.py cloud` prepares `scratch/in/cloud-in.png` from the finished t2 and habitat layers, with the outpost at its original footprint.
+- Prompt: Repaint the supplied 3:2 composition guide as one intermediate zoom layer in a continuous descent, a detailed painterly aerial view of thinning ivory and mint clouds above an emerald alien valley. Keep the framing pixel-aligned: the dark forest and pale branching lines at the left, the turquoise shallows and coastline at the right and the river at the lower left stay exactly where they are. In the center the guide deliberately contains a pasted-in settlement. Make this look like a seamless aerial landscape partially visible through little irregular breaks in the clouds, NOT a cutaway, vignette, window or portal. Conceal all the inner sky, stars, rings and horizon beneath overlapping clouds. Through the thin central mist let just the existing S-shaped river bend, dome roof and circular landing pad show weakly, in their EXACT guide positions and size. Do not shift, duplicate, or enlarge these landmarks. Let airy cloud strands drift partly over them. Keep the broad cloud shapes and overall green brightness of the aerial scene. No straight paste edges, lettering, HUD, frames, or new buildings. Output one landscape 3:2 painting, edge to edge.
